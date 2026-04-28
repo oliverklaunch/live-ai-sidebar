@@ -662,6 +662,7 @@
     <input id="urlInput" type="text" placeholder="Paste YouTube/Twitch URL or just click Capture Tab Audio →" />
     <button id="loadBtn">Load video</button>
     <button id="captureBtn" class="primary">Capture Tab Audio</button>
+    <button id="micBtn">Use Mic</button>
     <button id="stopBtn" disabled>Stop</button>
     <button id="settingsBtn" title="Settings">⚙</button>
     <span id="status" class="status"><span class="pulse"></span><span class="text">disconnected</span></span>
@@ -802,6 +803,7 @@
   const urlInput = $('urlInput');
   const loadBtn = $('loadBtn');
   const captureBtn = $('captureBtn');
+  const micBtn = $('micBtn');
   const stopBtn = $('stopBtn');
   const statusEl = $('status');
   const statusText = statusEl.querySelector('.text');
@@ -1113,9 +1115,11 @@
 
   // ---- Audio capture ----
 
-  async function startCapture() {
+  // Original placeholder copy, restored on stop.
+  const originalPlaceholderLabel = videoPlaceholder.querySelector('.label').innerHTML;
+
+  async function startTabCapture() {
     try {
-      // getDisplayMedia must be called from a user gesture — this is.
       displayStream = await navigator.mediaDevices.getDisplayMedia({
         video: true,
         audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
@@ -1124,7 +1128,6 @@
       alert('Audio capture cancelled or failed: ' + err.message + '\n\nWhen the picker opens, choose the tab playing audio and check "Share tab audio".');
       return;
     }
-
     const audioTracks = displayStream.getAudioTracks();
     if (!audioTracks.length) {
       alert('No audio track was shared. When the picker opens next time, check "Share tab audio".');
@@ -1138,36 +1141,62 @@
     if (videoTracks.length) {
       videoPane.innerHTML = '';
       const v = document.createElement('video');
-      v.autoplay = true;
-      v.muted = true; // mute the local preview so we don't double-hear
-      v.playsInline = true;
+      v.autoplay = true; v.muted = true; v.playsInline = true;
       v.srcObject = displayStream;
       videoPane.appendChild(v);
     }
 
-    // Build an audio-only stream for the audio graph.
     audioStream = new MediaStream(audioTracks);
+    await startAudioPipeline(audioTracks[0], 'tab');
+  }
 
-    // Set up the AudioContext-based PCM pipeline. We do everything on this one
-    // context so the visualizer and the PCM extractor share one source node.
+  async function startMicCapture() {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+    } catch (err) {
+      alert('Microphone capture failed: ' + err.message + '\n\nGrant microphone permission when prompted, or check chrome://settings/content/microphone.');
+      return;
+    }
+    const audioTracks = stream.getAudioTracks();
+    if (!audioTracks.length) {
+      alert('No microphone audio detected.');
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
+    audioStream = stream;
+    showMicPlaceholder();
+    await startAudioPipeline(audioTracks[0], 'mic');
+  }
+
+  function showMicPlaceholder() {
+    videoPane.innerHTML = '';
+    videoPlaceholder.querySelector('.label').innerHTML =
+      '<strong style="color:#fff;font-weight:700;">Listening to your microphone.</strong><br>Speak normally. Visit <strong>chrome://settings/content/microphone</strong> if you need to grant access.';
+    videoPane.appendChild(videoPlaceholder);
+  }
+
+  function restorePlaceholder() {
+    videoPane.innerHTML = '';
+    videoPlaceholder.querySelector('.label').innerHTML = originalPlaceholderLabel;
+    videoPane.appendChild(videoPlaceholder);
+  }
+
+  async function startAudioPipeline(audioTrack, mode) {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    console.log('[audio] AudioContext sampleRate =', audioCtx.sampleRate);
+    console.log('[audio] mode=' + mode + ' AudioContext sampleRate =', audioCtx.sampleRate);
     pcmSource = audioCtx.createMediaStreamSource(audioStream);
 
-    // Visualizer
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 1024;
     pcmSource.connect(analyser);
     runWaveformLoop();
 
-    // Open WS and tell the server our actual sample rate so it can configure
-    // Deepgram correctly. No browser-side resampling — keeps fidelity and
-    // removes a potential bug source.
     await ensureWS();
-    ws.send(JSON.stringify({ type: 'start', sample_rate: audioCtx.sampleRate }));
+    ws.send(JSON.stringify({ type: 'start', sample_rate: audioCtx.sampleRate, source: mode }));
 
-    // ScriptProcessor (deprecated but universally supported) extracts raw
-    // Float32 samples. We send mono int16 PCM at audioCtx.sampleRate.
     pcmProcessor = audioCtx.createScriptProcessor(4096, 1, 1);
     pcmProcessor.onaudioprocess = (e) => {
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
@@ -1177,27 +1206,27 @@
     };
     pcmSource.connect(pcmProcessor);
 
-    // Connect processor to destination through a muted gain so onaudioprocess
-    // actually fires (required in some browsers) without producing playback feedback.
     pcmMuteGain = audioCtx.createGain();
     pcmMuteGain.gain.value = 0;
     pcmProcessor.connect(pcmMuteGain);
     pcmMuteGain.connect(audioCtx.destination);
 
-    // If user stops sharing via browser UI, clean up.
-    audioTracks[0].onended = () => stopCapture();
+    // If user revokes access or the tab share is stopped via browser UI, clean up.
+    audioTrack.onended = () => stopCapture();
 
     captureBtn.disabled = true;
+    micBtn.disabled = true;
     stopBtn.disabled = false;
-    setStatus('listening', 'capturing tab audio');
+    setStatus('listening', mode === 'mic' ? 'listening on mic' : 'capturing tab audio');
 
-    // Watchdog: if no transcripts arrive within 10s of capture starting, warn.
     transcriptWatchdog = setTimeout(() => {
       if (chunks.length === 0 && interimEl.textContent === '') {
         const warn = document.createElement('div');
         warn.className = 'interim';
         warn.style.color = 'var(--rex)';
-        warn.textContent = 'No transcript after 10s. Check: did you tick "Share tab audio"? Is DEEPGRAM_API_KEY valid? See server logs.';
+        warn.textContent = mode === 'mic'
+          ? 'No transcript after 10s. Check: is DEEPGRAM_API_KEY valid? Are you actually speaking? See server logs.'
+          : 'No transcript after 10s. Check: did you tick "Share tab audio"? Is DEEPGRAM_API_KEY valid? See server logs.';
         transcriptList.appendChild(warn);
       }
     }, 10000);
@@ -1244,14 +1273,13 @@
     if (displayStream) displayStream.getTracks().forEach((t) => t.stop());
     audioStream = null;
     displayStream = null;
-    // Restore placeholder
-    videoPane.innerHTML = '';
-    videoPane.appendChild(videoPlaceholder);
+    restorePlaceholder();
     if (waveformRAF) cancelAnimationFrame(waveformRAF);
     waveformRAF = null;
     if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; }
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'stop' }));
     captureBtn.disabled = false;
+    micBtn.disabled = false;
     stopBtn.disabled = true;
     setStatus('connected', 'stopped');
   }
@@ -1294,7 +1322,8 @@
     if (e.key === 'Enter') loadBtn.click();
   });
 
-  captureBtn.addEventListener('click', startCapture);
+  captureBtn.addEventListener('click', startTabCapture);
+  micBtn.addEventListener('click', startMicCapture);
   stopBtn.addEventListener('click', stopCapture);
 
   // ---- Overlay show/hide ----
