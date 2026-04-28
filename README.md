@@ -1,25 +1,16 @@
 # Live AI Sidebar
 
-Real-time AI commentary for any live audio stream. Runs in your browser. Two AI co-hosts — a fact-checker and a cynic — listen along with you and react in real time.
+Real-time AI commentary for live audio. Captures any browser tab's audio (or embeds a YouTube/Twitch stream), runs it through Deepgram for live transcription, then asks Claude to react through two configurable personas: Gary (fact-checker) and Rex (cynic). Comments stream into a glass overlay that floats over the video.
 
-If you make a podcast, run a livestream, or sit on Zoom calls all day, this turns the audio into something you can actually argue with.
+## What it does
 
-## The 30-second pitch
-
-You open a tab. You paste a YouTube Live URL or click "Capture Tab Audio" to listen to whatever's playing on your machine — a Zoom call, a recorded interview, a podcast you're producing. The audio streams to Deepgram for live transcription, then to Claude with two persona prompts. Within seconds, you start seeing comments float in over the video:
-
-**Gary** (the fact-checker) flags wrong dates, bad statistics, and made-up company history with a source link.
-
-**Rex** (the cynic) pushes back on hype, points out the strongest counter-argument, and refuses to let a sweeping claim go unchallenged.
-
-You can edit both personas in a settings panel without restarting anything. The video pane fills the screen. The commentary overlays it like a producer whispering in your ear.
-
-## What it looks like
-
-- Top: dark purple header, a URL field, a "Capture Tab Audio" button, a status indicator
-- Behind: full-screen video (the YouTube/Twitch embed, or a waveform if you're capturing system audio)
-- Right side: a translucent white panel that floats over the video, holding the live commentary stream from Gary and Rex
-- Click the `›` button to slide the panel away and watch unobstructed; a `‹` button brings it back
+- Captures system/tab audio in the browser via `getDisplayMedia`, or embeds a stream URL.
+- Streams 16-bit PCM to Deepgram Nova-3 for live transcription.
+- Maintains three buffers per session: the current unprocessed transcript chunk, a sliding ~1000-word recent-context window, and a rolling summary updated every few cycles.
+- Roughly every 80 unprocessed words (or every 45 seconds with at least 30 words), fires two parallel calls to Claude — one per persona — passing the rolling summary, recent context, and new chunk.
+- Each persona returns either a JSON object with a topic, quoted phrase, and 2-3 sentence comment, or `{"skip": true}`.
+- Comments render as cards in a translucent overlay, each with the quoted phrase and an expandable disclosure that shows the surrounding ~30 seconds of transcript.
+- A Settings panel lets you live-edit both persona system prompts and trigger thresholds without restarting.
 
 ## Stack
 
