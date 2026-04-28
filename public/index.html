@@ -1,0 +1,1449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Live AI Sidebar</title>
+<style>
+  :root {
+    /* TWAI / Superhuman palette */
+    --mysteria: #1b1938;       /* deep brand purple — header / hero gesture */
+    --charcoal: #292827;       /* primary text on light surfaces */
+    --lavender: #cbb7fb;       /* singular accent */
+    --amethyst: #714cb6;       /* link / Gary persona */
+    --amethyst-deep: #4a2a8e;  /* Rex persona */
+    --warm-cream: #e9e5dd;     /* button background */
+    --parchment: #dcd7d3;      /* card border */
+    --white: #ffffff;
+    --muted: #6b6862;          /* warm gray for secondary text */
+    --highlight: rgba(203, 183, 251, 0.32);
+
+    /* legacy variable mappings still used in remaining styles */
+    --bg: var(--mysteria);
+    --panel: var(--white);
+    --panel-2: #faf8f3;        /* very light warm cream tint for sub-surfaces */
+    --border: var(--parchment);
+    --text: var(--charcoal);
+    --accent: var(--amethyst);
+    --gary: var(--amethyst);
+    --gary-bg: rgba(113, 76, 182, 0.08);
+    --rex: var(--amethyst-deep);
+    --rex-bg: rgba(74, 42, 142, 0.08);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font: 460 14px/1.50 -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", system-ui, sans-serif;
+    color: var(--charcoal);
+    background: var(--white);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    font-feature-settings: "ss01", "cv11";
+  }
+
+  header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 22px;
+    background: var(--mysteria);
+    color: rgba(255,255,255,0.95);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  header .brand {
+    font-weight: 540;
+    font-size: 16px;
+    letter-spacing: -0.01em;
+    margin-right: 12px;
+    color: rgba(255,255,255,0.95);
+  }
+  header .brand .dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--lavender);
+    margin: 0 2px 1px;
+    vertical-align: middle;
+  }
+  header input[type="text"] {
+    flex: 1;
+    min-width: 200px;
+    padding: 9px 12px;
+    background: rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.95);
+    border: 1px solid rgba(255,255,255,0.18);
+    border-radius: 8px;
+    font: 460 14px/1.5 inherit;
+    outline: none;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  header input[type="text"]::placeholder { color: rgba(255,255,255,0.5); }
+  header input[type="text"]:focus {
+    border-color: var(--lavender);
+    background: rgba(255,255,255,0.12);
+  }
+  header button {
+    padding: 9px 14px;
+    background: transparent;
+    color: rgba(255,255,255,0.95);
+    border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 8px;
+    cursor: pointer;
+    font: 600 14px/1 inherit;
+    transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+  }
+  header button:hover {
+    background: rgba(255,255,255,0.08);
+    border-color: rgba(255,255,255,0.32);
+  }
+  header button.primary {
+    background: var(--warm-cream);
+    color: var(--charcoal);
+    border-color: var(--warm-cream);
+    font-weight: 700;
+  }
+  header button.primary:hover {
+    background: #f0ede6;
+    border-color: #f0ede6;
+  }
+  header button:disabled { opacity: 0.4; cursor: default; }
+
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    color: rgba(255,255,255,0.85);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 999px;
+    background: rgba(255,255,255,0.05);
+    white-space: nowrap;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .status .pulse {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: rgba(255,255,255,0.4);
+  }
+  .status.listening .pulse { background: var(--lavender); animation: pulse 1.4s infinite; box-shadow: 0 0 0 0 rgba(203,183,251,0.7); animation: pulse-glow 1.4s infinite; }
+  .status.connected .pulse { background: var(--lavender); }
+  .status.error .pulse { background: #d97a7a; }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+  @keyframes pulse-glow {
+    0% { box-shadow: 0 0 0 0 rgba(203,183,251,0.55); }
+    70% { box-shadow: 0 0 0 7px rgba(203,183,251,0); }
+    100% { box-shadow: 0 0 0 0 rgba(203,183,251,0); }
+  }
+
+  main {
+    flex: 1 1 auto;
+    position: relative;
+    min-height: 0;
+    background: #000;
+  }
+
+  .col-left {
+    display: contents; /* no longer a column — let video pane fill main */
+  }
+
+  .video-pane {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    overflow: hidden;
+  }
+  .video-pane iframe,
+  .video-pane video {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+  }
+  .video-pane .placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 22px;
+    color: rgba(255,255,255,0.7);
+    text-align: center;
+    padding: 60px;
+  }
+  .video-pane .placeholder canvas {
+    width: 100%;
+    max-width: 640px;
+    height: 140px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 16px;
+  }
+  .video-pane .placeholder .label {
+    font-size: 14px;
+    line-height: 1.5;
+    max-width: 480px;
+    color: rgba(255,255,255,0.75);
+  }
+  .video-pane .placeholder .label {
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+
+  .transcript-pane { display: none; }
+  /* legacy transcript styles kept for backend interactions, but hidden visually. */
+  .transcript-pane.legacy {
+    flex: 1 1 50%;
+    overflow-y: auto;
+    padding: 12px 16px 80px;
+    min-height: 0;
+    scroll-behavior: smooth;
+  }
+  .transcript-pane .pane-header {
+    position: sticky;
+    top: 0;
+    background: linear-gradient(to bottom, var(--bg) 70%, transparent);
+    padding: 4px 0 8px;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin: 0 0 8px;
+  }
+
+  .chunk {
+    padding: 6px 8px;
+    margin: 4px 0;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s;
+    line-height: 1.55;
+  }
+  .chunk:hover { background: rgba(255,255,255,0.03); }
+  .chunk.highlighted {
+    background: var(--highlight);
+    box-shadow: inset 0 0 0 1px rgba(110, 168, 255, 0.4);
+  }
+  .chunk .ts {
+    color: var(--muted);
+    font-size: 11px;
+    margin-right: 8px;
+    user-select: none;
+  }
+  .chunk mark {
+    background: rgba(255, 220, 100, 0.25);
+    color: inherit;
+    padding: 1px 2px;
+    border-radius: 2px;
+  }
+  .interim {
+    color: var(--muted);
+    font-style: italic;
+    padding: 4px 8px;
+  }
+
+  /* The commentary panel floats over the video, white-glass style. */
+  .col-right {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    bottom: 16px;
+    width: 400px;
+    max-width: 42vw;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid var(--parchment);
+    box-shadow: 0 18px 50px rgba(27, 25, 56, 0.22);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    transition: transform 0.28s cubic-bezier(0.4,0,0.2,1), opacity 0.2s ease;
+    z-index: 10;
+  }
+  .col-right.hidden {
+    transform: translateX(calc(100% + 28px));
+    opacity: 0;
+    pointer-events: none;
+  }
+  .commentary-pane {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 4px 18px 24px;
+    min-height: 0;
+  }
+  .commentary-pane .pane-header {
+    position: sticky;
+    top: 0;
+    background: linear-gradient(to bottom, rgba(255,255,255,0.96) 75%, rgba(255,255,255,0));
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    padding: 14px 0 12px;
+    margin: 0 0 8px;
+    color: var(--charcoal);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.005em;
+    text-transform: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .commentary-pane .pane-header .legend {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .commentary-pane .pane-header .hide-overlay {
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 18px;
+    padding: 0 6px;
+    line-height: 1;
+    transition: color 0.15s;
+  }
+  .commentary-pane .pane-header .hide-overlay:hover { color: var(--charcoal); }
+  /* Floating "show" button when overlay is hidden */
+  .show-overlay-btn {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    z-index: 9;
+    width: 42px;
+    height: 42px;
+    border-radius: 16px;
+    background: var(--warm-cream);
+    border: 1px solid var(--parchment);
+    color: var(--charcoal);
+    cursor: pointer;
+    font-size: 18px;
+    font-weight: 700;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 24px rgba(27,25,56,0.22);
+    transition: background 0.15s;
+  }
+  .show-overlay-btn.visible { display: flex; }
+  .show-overlay-btn:hover { background: #f0ede6; }
+  .summary-card {
+    margin: 0 0 14px;
+    padding: 14px 16px;
+    background: #faf8f3;
+    border: 1px solid var(--parchment);
+    border-radius: 16px;
+    color: var(--charcoal);
+    font-size: 13px;
+    line-height: 1.5;
+    font-weight: 460;
+  }
+  .summary-card .label {
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--amethyst);
+    margin-bottom: 6px;
+    display: block;
+  }
+
+  .comment {
+    border: 1px solid var(--parchment);
+    background: var(--white);
+    border-radius: 16px;
+    padding: 14px 16px 14px 16px;
+    margin: 10px 0;
+    cursor: pointer;
+    transition: border-color 0.12s, transform 0.12s;
+    position: relative;
+  }
+  .comment::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 14px; bottom: 14px;
+    width: 3px;
+    border-radius: 0 8px 8px 0;
+    background: transparent;
+  }
+  .comment.gary::before { background: var(--amethyst); }
+  .comment.rex::before { background: var(--amethyst-deep); }
+  .comment:hover { border-color: #c9c4be; }
+  .comment.linked { border-color: var(--amethyst); }
+  .comment .head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .comment .name {
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: -0.01em;
+    color: var(--charcoal);
+  }
+  .comment .role-tag {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .comment.gary .role-tag { color: var(--amethyst); }
+  .comment.rex .role-tag { color: var(--amethyst-deep); }
+  .comment .ts {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .comment .topic {
+    font-size: 11px;
+    color: var(--charcoal);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin: 0 0 8px;
+    font-weight: 700;
+  }
+  .comment.gary .topic { color: var(--amethyst); }
+  .comment.rex .topic { color: var(--amethyst-deep); }
+  .comment .quote {
+    font-size: 13px;
+    color: var(--muted);
+    border-left: 2px solid var(--parchment);
+    padding: 2px 0 2px 10px;
+    margin: 0 0 10px;
+    font-style: italic;
+    line-height: 1.45;
+  }
+  .comment.gary .quote { border-left-color: var(--amethyst); }
+  .comment.rex .quote { border-left-color: var(--amethyst-deep); }
+  .comment .body {
+    font-size: 14px;
+    line-height: 1.5;
+    font-weight: 460;
+    color: var(--charcoal);
+  }
+  .comment .body a {
+    color: var(--amethyst);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .comment details.context-disclosure {
+    margin-top: 10px;
+    border-top: 1px solid var(--parchment);
+    padding-top: 8px;
+  }
+  .comment details.context-disclosure summary {
+    cursor: pointer;
+    font-size: 11.5px;
+    color: var(--muted);
+    list-style: none;
+    user-select: none;
+    padding: 2px 0;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .comment details.context-disclosure summary::-webkit-details-marker { display: none; }
+  .comment details.context-disclosure summary::before {
+    content: '▸';
+    display: inline-block;
+    margin-right: 6px;
+    transition: transform 0.15s;
+  }
+  .comment details[open].context-disclosure summary::before {
+    transform: rotate(90deg);
+  }
+  .comment .context-body {
+    margin-top: 8px;
+    padding: 10px 12px;
+    background: #faf8f3;
+    border-radius: 8px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--charcoal);
+    font-weight: 460;
+  }
+  .comment .context-body > div { margin: 4px 0; }
+  .comment .context-body .ts {
+    color: var(--muted);
+    font-size: 10.5px;
+    margin-right: 6px;
+    font-weight: 600;
+  }
+  .comment .context-body .quote-here {
+    background: var(--highlight);
+    color: var(--charcoal);
+    padding: 1px 3px;
+    border-radius: 4px;
+  }
+
+  /* Scrollbars */
+  .transcript-pane::-webkit-scrollbar,
+  .commentary-pane::-webkit-scrollbar { width: 8px; }
+  .transcript-pane::-webkit-scrollbar-thumb,
+  .commentary-pane::-webkit-scrollbar-thumb {
+    background: #2a2e38; border-radius: 4px;
+  }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    .col-left { border-right: 0; border-bottom: 1px solid var(--border); }
+  }
+
+  /* ----- Settings modal ----- */
+  .modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(27, 25, 56, 0.55);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    z-index: 1000;
+    padding: 40px 16px;
+    overflow-y: auto;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--white);
+    border: 1px solid var(--parchment);
+    border-radius: 16px;
+    width: 100%;
+    max-width: 760px;
+    max-height: calc(100vh - 80px);
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 28px 70px rgba(27, 25, 56, 0.32);
+    color: var(--charcoal);
+  }
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 22px;
+    border-bottom: 1px solid var(--parchment);
+  }
+  .modal-head h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 540;
+    letter-spacing: -0.01em;
+  }
+  .modal-close {
+    background: transparent;
+    border: 0;
+    color: var(--muted);
+    font-size: 24px;
+    cursor: pointer;
+    padding: 0 4px;
+    line-height: 1;
+    transition: color 0.15s;
+  }
+  .modal-close:hover { color: var(--charcoal); }
+  .modal-body {
+    padding: 18px 22px 4px;
+    overflow-y: auto;
+    flex: 1;
+  }
+  .modal-foot {
+    padding: 14px 22px;
+    border-top: 1px solid var(--parchment);
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    align-items: center;
+  }
+  .modal-foot .right { display: flex; gap: 8px; }
+  .modal-foot button {
+    padding: 9px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--parchment);
+    background: var(--white);
+    color: var(--charcoal);
+    font: 600 13px/1 inherit;
+    cursor: pointer;
+    transition: background 0.12s, border-color 0.12s;
+  }
+  .modal-foot button:hover { background: #faf8f3; border-color: #c9c4be; }
+  .modal-foot button.primary {
+    background: var(--warm-cream);
+    border-color: var(--warm-cream);
+    color: var(--charcoal);
+    font-weight: 700;
+  }
+  .modal-foot button.primary:hover { background: #f0ede6; border-color: #f0ede6; }
+  .settings-section {
+    border: 1px solid var(--parchment);
+    border-radius: 16px;
+    padding: 16px 18px;
+    margin: 0 0 14px;
+    background: var(--white);
+  }
+  .settings-section h3 {
+    margin: 0 0 14px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .settings-section h3.gary { color: var(--amethyst); }
+  .settings-section h3.rex { color: var(--amethyst-deep); }
+  .settings-section h3.app { color: var(--charcoal); }
+  .field { margin: 10px 0; }
+  .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin: 0 0 5px;
+    letter-spacing: 0.02em;
+  }
+  .field input[type="text"],
+  .field input[type="number"],
+  .field textarea {
+    width: 100%;
+    background: var(--white);
+    border: 1px solid var(--parchment);
+    border-radius: 8px;
+    color: var(--charcoal);
+    padding: 9px 11px;
+    font: 460 13.5px/1.5 inherit;
+    outline: none;
+    transition: border-color 0.12s;
+  }
+  .field input:focus,
+  .field textarea:focus { border-color: var(--amethyst); }
+  .field textarea {
+    min-height: 160px;
+    resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+  .field-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .help {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-top: 6px;
+    line-height: 1.45;
+  }
+  .help code {
+    background: #faf8f3;
+    border: 1px solid var(--parchment);
+    border-radius: 4px;
+    padding: 1px 4px;
+    font-size: 11px;
+    color: var(--amethyst);
+  }
+  .modal-status { font-size: 12px; color: var(--muted); }
+  .modal-status.ok { color: var(--amethyst); }
+  .modal-status.err { color: #b14a4a; }
+</style>
+</head>
+<body>
+  <header>
+    <span class="brand">Live AI <span class="dot"></span> Sidebar</span>
+    <input id="urlInput" type="text" placeholder="Paste YouTube/Twitch URL or just click Capture Tab Audio →" />
+    <button id="loadBtn">Load video</button>
+    <button id="captureBtn" class="primary">Capture Tab Audio</button>
+    <button id="stopBtn" disabled>Stop</button>
+    <button id="settingsBtn" title="Settings">⚙</button>
+    <span id="status" class="status"><span class="pulse"></span><span class="text">disconnected</span></span>
+  </header>
+  <main>
+    <div class="col-left">
+      <div id="videoPane" class="video-pane">
+        <div class="placeholder" id="videoPlaceholder">
+          <canvas id="waveform" width="480" height="80"></canvas>
+          <div class="label">Paste a stream URL above, or click <strong style="color:#fff;font-weight:700;">Capture Tab Audio</strong> to listen to any tab.</div>
+        </div>
+      </div>
+      <div id="transcriptPane" class="transcript-pane">
+        <h3 class="pane-header">Transcript</h3>
+        <div id="transcriptList"></div>
+        <div id="interim" class="interim" style="display:none;"></div>
+      </div>
+    </div>
+    <button id="showOverlayBtn" class="show-overlay-btn" title="Show commentary">‹</button>
+    <div id="commentaryOverlay" class="col-right">
+      <div id="commentaryPane" class="commentary-pane">
+        <h3 class="pane-header">
+          <span>Commentary</span>
+          <span style="display:flex;align-items:center;gap:14px;">
+            <span class="legend"><span style="color:var(--amethyst)">● Gary</span> &nbsp; <span style="color:var(--amethyst-deep)">● Rex</span></span>
+            <button id="hideOverlayBtn" class="hide-overlay" title="Hide overlay">›</button>
+          </span>
+        </h3>
+        <div id="summaryCard" class="summary-card" style="display:none;">
+          <span class="label">Conversation summary</span>
+          <span id="summaryText"></span>
+        </div>
+        <div id="commentList"></div>
+      </div>
+    </div>
+  </main>
+
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="settingsTitle">Settings</h2>
+        <button class="modal-close" id="settingsCloseX" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-section">
+          <h3 class="app">Live AI Sidebar</h3>
+          <div class="field">
+            <label for="setModel">Claude model</label>
+            <input id="setModel" type="text" />
+            <div class="help">e.g. <code>claude-opus-4-7</code> (most capable), <code>claude-sonnet-4-6</code> (balanced), <code>claude-haiku-4-5</code> (fastest, cheapest).</div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="setMinWords">Trigger: min words</label>
+              <input id="setMinWords" type="number" min="5" max="1000" />
+              <div class="help">Fire commentary at this many unprocessed words.</div>
+            </div>
+            <div class="field">
+              <label for="setSoftWords">Trigger: soft words</label>
+              <input id="setSoftWords" type="number" min="1" max="1000" />
+              <div class="help">Lower threshold paired with the timeout below.</div>
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="setSoftTimeoutMs">Soft timeout (ms)</label>
+              <input id="setSoftTimeoutMs" type="number" min="5000" max="600000" step="1000" />
+              <div class="help">Fire after this much time + soft words.</div>
+            </div>
+            <div class="field">
+              <label for="setRecentContextWords">Recent context (words)</label>
+              <input id="setRecentContextWords" type="number" min="50" max="5000" />
+              <div class="help">Words of context sent with each commentary call.</div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="setSummaryEvery">Update rolling summary every N cycles</label>
+            <input id="setSummaryEvery" type="number" min="1" max="50" />
+          </div>
+          <div class="field">
+            <label for="setSummarizer">Summarizer system prompt</label>
+            <textarea id="setSummarizer"></textarea>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="gary">Gary — Fact-Checker</h3>
+          <div class="field-row">
+            <div class="field">
+              <label for="setGaryName">Name</label>
+              <input id="setGaryName" type="text" />
+            </div>
+            <div class="field">
+              <label for="setGaryRole">Role label</label>
+              <input id="setGaryRole" type="text" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="setGaryPrompt">System prompt</label>
+            <textarea id="setGaryPrompt" rows="14"></textarea>
+            <div class="help">Must instruct the model to respond with valid JSON: <code>{"quote":"...","comment":"..."}</code> or <code>{"skip":true}</code>.</div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="rex">Rex — Cynic</h3>
+          <div class="field-row">
+            <div class="field">
+              <label for="setRexName">Name</label>
+              <input id="setRexName" type="text" />
+            </div>
+            <div class="field">
+              <label for="setRexRole">Role label</label>
+              <input id="setRexRole" type="text" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="setRexPrompt">System prompt</label>
+            <textarea id="setRexPrompt" rows="14"></textarea>
+            <div class="help">Must instruct the model to respond with valid JSON: <code>{"quote":"...","comment":"..."}</code> or <code>{"skip":true}</code>.</div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span id="settingsStatus" class="modal-status"></span>
+        <div class="right">
+          <button id="settingsResetBtn" title="Restore defaults">Reset to defaults</button>
+          <button id="settingsCloseBtn">Close</button>
+          <button id="settingsSaveBtn" class="primary">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const urlInput = $('urlInput');
+  const loadBtn = $('loadBtn');
+  const captureBtn = $('captureBtn');
+  const stopBtn = $('stopBtn');
+  const statusEl = $('status');
+  const statusText = statusEl.querySelector('.text');
+  const videoPane = $('videoPane');
+  const videoPlaceholder = $('videoPlaceholder');
+  const transcriptPane = $('transcriptPane');
+  const transcriptList = $('transcriptList');
+  const interimEl = $('interim');
+  const commentList = $('commentList');
+  const summaryCard = $('summaryCard');
+  const summaryText = $('summaryText');
+  const waveformCanvas = $('waveform');
+
+  let ws = null;
+  let audioStream = null;
+  let displayStream = null;
+  let audioCtx = null;
+  let analyser = null;
+  let pcmProcessor = null;
+  let pcmMuteGain = null;
+  let pcmSource = null;
+  let waveformRAF = null;
+  const TARGET_SAMPLE_RATE = 16000;
+  const chunks = []; // {id, text, el}
+  const comments = []; // {id, quote, persona, el, linkedChunkIds}
+
+  // ---- WebSocket plumbing ----
+
+  function setStatus(s, label) {
+    statusEl.classList.remove('connected', 'listening', 'error');
+    if (s) statusEl.classList.add(s);
+    statusText.textContent = label || s || 'disconnected';
+  }
+
+  function ensureWS() {
+    if (ws && ws.readyState === WebSocket.OPEN) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${proto}//${location.host}`);
+      ws.binaryType = 'arraybuffer';
+      ws.onopen = () => { setStatus('connected', 'connected'); resolve(); };
+      ws.onerror = (e) => { setStatus('error', 'connection error'); reject(e); };
+      ws.onclose = () => { setStatus('', 'disconnected'); };
+      ws.onmessage = (ev) => {
+        let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+        handleServerMessage(msg);
+      };
+    });
+  }
+
+  function handleServerMessage(msg) {
+    switch (msg.type) {
+      case 'status':
+        if (msg.status === 'listening') setStatus('listening', 'listening');
+        else if (msg.status === 'connected') setStatus('connected', 'connected');
+        else setStatus('', msg.status);
+        break;
+      case 'transcript_interim':
+        interimEl.style.display = '';
+        interimEl.textContent = msg.text;
+        autoScroll(transcriptPane);
+        break;
+      case 'transcript_chunk':
+        interimEl.style.display = 'none';
+        interimEl.textContent = '';
+        addTranscriptChunk(msg);
+        break;
+      case 'comment':
+        addComment(msg);
+        break;
+      case 'summary_update':
+        summaryCard.style.display = '';
+        summaryText.textContent = msg.summary;
+        break;
+      case 'error':
+        console.warn('server error:', msg.message);
+        setStatus('error', 'error');
+        break;
+    }
+  }
+
+  // ---- Transcript ----
+
+  function addTranscriptChunk({ id, text, ts }) {
+    const div = document.createElement('div');
+    div.className = 'chunk';
+    div.dataset.id = id;
+    const tsStr = new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    div.innerHTML = `<span class="ts">${tsStr}</span><span class="text"></span>`;
+    div.querySelector('.text').textContent = text;
+    div.addEventListener('click', () => onChunkClick(id));
+    transcriptList.appendChild(div);
+    chunks.push({ id, text, el: div });
+    autoScroll(transcriptPane);
+  }
+
+  function autoScroll(pane) {
+    // Auto-scroll only when user is already near the bottom.
+    const nearBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 80;
+    if (nearBottom) pane.scrollTop = pane.scrollHeight;
+  }
+
+  // ---- Commentary ----
+
+  function addComment({ id, persona, topic, quote, comment, ts }) {
+    const div = document.createElement('div');
+    div.className = `comment ${persona}`;
+    div.dataset.id = id;
+    const name = persona === 'gary' ? 'Gary' : 'Rex';
+    const role = persona === 'gary' ? 'Fact-Checker' : 'Cynic';
+    const tsStr = new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    div.innerHTML = `
+      <div class="head">
+        <span class="name">${name}</span>
+        <span class="role-tag">${role}</span>
+        <span class="ts" style="margin-left:auto;">${tsStr}</span>
+      </div>
+      <p class="topic"></p>
+      <p class="quote"></p>
+      <div class="body"></div>
+    `;
+    const topicEl = div.querySelector('.topic');
+    if (topic) topicEl.textContent = topic;
+    else topicEl.style.display = 'none';
+    div.querySelector('.quote').textContent = `"${quote}"`;
+    div.querySelector('.body').innerHTML = linkify(escapeHtml(comment));
+
+    const linkedChunkIds = highlightChunksByQuote(quote);
+
+    // Build the surrounding-context disclosure
+    const ctxBlocks = buildSurroundingContext(quote, linkedChunkIds, 3);
+    if (ctxBlocks.length) {
+      const det = document.createElement('details');
+      det.className = 'context-disclosure';
+      const sum = document.createElement('summary');
+      sum.textContent = 'Show transcript around this';
+      det.appendChild(sum);
+      const body = document.createElement('div');
+      body.className = 'context-body';
+      for (const b of ctxBlocks) {
+        const row = document.createElement('div');
+        row.innerHTML = `<span class="ts">${b.tsStr}</span>`;
+        const span = document.createElement('span');
+        renderChunkWithHighlight(span, b.text, quote);
+        row.appendChild(span);
+        body.appendChild(row);
+      }
+      det.appendChild(body);
+      div.appendChild(det);
+    }
+
+    div.addEventListener('click', (ev) => {
+      // Don't hijack clicks inside the disclosure
+      if (ev.target.closest('details')) return;
+      onCommentClick(id, linkedChunkIds);
+    });
+
+    commentList.appendChild(div);
+    comments.push({ id, quote, persona, el: div, linkedChunkIds });
+    autoScroll(document.getElementById('commentaryPane'));
+  }
+
+  function buildSurroundingContext(quote, linkedChunkIds, padding) {
+    if (!chunks.length) return [];
+    let centerIdx = -1;
+    if (linkedChunkIds.length) {
+      centerIdx = chunks.findIndex((c) => c.id === linkedChunkIds[0]);
+    }
+    if (centerIdx < 0) {
+      // Fallback: most recent chunks
+      centerIdx = chunks.length - 1;
+    }
+    const start = Math.max(0, centerIdx - padding);
+    const end = Math.min(chunks.length - 1, centerIdx + padding);
+    const slice = chunks.slice(start, end + 1).map((c) => ({
+      text: c.text,
+      tsStr: c.el.querySelector('.ts')?.textContent || '',
+    }));
+    return slice;
+  }
+
+  function renderChunkWithHighlight(el, text, quote) {
+    const i = text.toLowerCase().indexOf(quote.toLowerCase());
+    if (i < 0) {
+      el.textContent = text;
+      return;
+    }
+    const before = text.slice(0, i);
+    const match = text.slice(i, i + quote.length);
+    const after = text.slice(i + quote.length);
+    el.innerHTML = `${escapeHtml(before)}<span class="quote-here">${escapeHtml(match)}</span>${escapeHtml(after)}`;
+  }
+
+  function escapeHtml(s) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  function linkify(html) {
+    return html.replace(/(https?:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noreferrer noopener">$1</a>');
+  }
+
+  function normalize(s) {
+    return s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+  }
+
+  function highlightChunksByQuote(quote) {
+    const q = normalize(quote);
+    if (!q) return [];
+    const matched = [];
+    // Match quote across chunks: try each chunk; if the chunk text contains the quote (or vice versa for short quotes)
+    for (const c of chunks) {
+      const ct = normalize(c.text);
+      if (ct.includes(q) || (q.length > 30 && q.includes(ct))) {
+        matched.push(c.id);
+        wrapMark(c.el.querySelector('.text'), quote);
+      }
+    }
+    return matched;
+  }
+
+  function wrapMark(textEl, quote) {
+    if (!textEl) return;
+    const original = textEl.textContent;
+    const i = original.toLowerCase().indexOf(quote.toLowerCase());
+    if (i < 0) return;
+    const before = original.slice(0, i);
+    const match = original.slice(i, i + quote.length);
+    const after = original.slice(i + quote.length);
+    textEl.innerHTML = `${escapeHtml(before)}<mark>${escapeHtml(match)}</mark>${escapeHtml(after)}`;
+  }
+
+  function onCommentClick(commentId, linkedChunkIds) {
+    chunks.forEach((c) => c.el.classList.remove('highlighted'));
+    if (!linkedChunkIds || !linkedChunkIds.length) return;
+    let firstEl = null;
+    for (const id of linkedChunkIds) {
+      const c = chunks.find((x) => x.id === id);
+      if (c) {
+        c.el.classList.add('highlighted');
+        if (!firstEl) firstEl = c.el;
+      }
+    }
+    if (firstEl) firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function onChunkClick(chunkId) {
+    comments.forEach((cm) => cm.el.classList.remove('linked'));
+    const linked = comments.filter((cm) => cm.linkedChunkIds.includes(chunkId));
+    let firstEl = null;
+    for (const cm of linked) {
+      cm.el.classList.add('linked');
+      if (!firstEl) firstEl = cm.el;
+    }
+    if (firstEl) firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  // ---- Video embed ----
+
+  function loadVideo(url) {
+    const embed = toEmbedUrl(url);
+    videoPane.innerHTML = '';
+    if (!embed) {
+      // Fall back to placeholder
+      videoPane.appendChild(videoPlaceholder);
+      return false;
+    }
+    const iframe = document.createElement('iframe');
+    iframe.src = embed;
+    iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+    iframe.allowFullscreen = true;
+    videoPane.appendChild(iframe);
+    return true;
+  }
+
+  function toEmbedUrl(url) {
+    try {
+      const u = new URL(url);
+      const host = u.hostname.replace(/^www\./, '');
+      // YouTube
+      if (host === 'youtube.com' || host === 'm.youtube.com') {
+        if (u.pathname === '/watch') {
+          const v = u.searchParams.get('v');
+          if (v) return `https://www.youtube.com/embed/${v}?autoplay=1`;
+        }
+        if (u.pathname.startsWith('/live/')) {
+          const v = u.pathname.split('/')[2];
+          if (v) return `https://www.youtube.com/embed/${v}?autoplay=1`;
+        }
+        if (u.pathname.startsWith('/embed/')) return url;
+      }
+      if (host === 'youtu.be') {
+        const v = u.pathname.slice(1);
+        if (v) return `https://www.youtube.com/embed/${v}?autoplay=1`;
+      }
+      // Twitch
+      if (host === 'twitch.tv') {
+        const channel = u.pathname.slice(1).split('/')[0];
+        if (channel) return `https://player.twitch.tv/?channel=${channel}&parent=${location.hostname}`;
+      }
+      if (host === 'player.twitch.tv') return url;
+      // Generic iframe fallback
+      return url;
+    } catch {
+      return null;
+    }
+  }
+
+  // ---- Audio capture ----
+
+  async function startCapture() {
+    try {
+      // getDisplayMedia must be called from a user gesture — this is.
+      displayStream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+      });
+    } catch (err) {
+      alert('Audio capture cancelled or failed: ' + err.message + '\n\nWhen the picker opens, choose the tab playing audio and check "Share tab audio".');
+      return;
+    }
+
+    const audioTracks = displayStream.getAudioTracks();
+    if (!audioTracks.length) {
+      alert('No audio track was shared. When the picker opens next time, check "Share tab audio".');
+      displayStream.getTracks().forEach((t) => t.stop());
+      displayStream = null;
+      return;
+    }
+
+    // Show captured tab video (if any) in the video pane.
+    const videoTracks = displayStream.getVideoTracks();
+    if (videoTracks.length) {
+      videoPane.innerHTML = '';
+      const v = document.createElement('video');
+      v.autoplay = true;
+      v.muted = true; // mute the local preview so we don't double-hear
+      v.playsInline = true;
+      v.srcObject = displayStream;
+      videoPane.appendChild(v);
+    }
+
+    // Build an audio-only stream for the audio graph.
+    audioStream = new MediaStream(audioTracks);
+
+    // Set up the AudioContext-based PCM pipeline. We do everything on this one
+    // context so the visualizer and the PCM extractor share one source node.
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    console.log('[audio] AudioContext sampleRate =', audioCtx.sampleRate);
+    pcmSource = audioCtx.createMediaStreamSource(audioStream);
+
+    // Visualizer
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 1024;
+    pcmSource.connect(analyser);
+    runWaveformLoop();
+
+    // Open WS and tell the server our actual sample rate so it can configure
+    // Deepgram correctly. No browser-side resampling — keeps fidelity and
+    // removes a potential bug source.
+    await ensureWS();
+    ws.send(JSON.stringify({ type: 'start', sample_rate: audioCtx.sampleRate }));
+
+    // ScriptProcessor (deprecated but universally supported) extracts raw
+    // Float32 samples. We send mono int16 PCM at audioCtx.sampleRate.
+    pcmProcessor = audioCtx.createScriptProcessor(4096, 1, 1);
+    pcmProcessor.onaudioprocess = (e) => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      const input = e.inputBuffer.getChannelData(0);
+      const pcm = floatTo16BitPCM(input);
+      ws.send(pcm.buffer);
+    };
+    pcmSource.connect(pcmProcessor);
+
+    // Connect processor to destination through a muted gain so onaudioprocess
+    // actually fires (required in some browsers) without producing playback feedback.
+    pcmMuteGain = audioCtx.createGain();
+    pcmMuteGain.gain.value = 0;
+    pcmProcessor.connect(pcmMuteGain);
+    pcmMuteGain.connect(audioCtx.destination);
+
+    // If user stops sharing via browser UI, clean up.
+    audioTracks[0].onended = () => stopCapture();
+
+    captureBtn.disabled = true;
+    stopBtn.disabled = false;
+    setStatus('listening', 'capturing tab audio');
+
+    // Watchdog: if no transcripts arrive within 10s of capture starting, warn.
+    transcriptWatchdog = setTimeout(() => {
+      if (chunks.length === 0 && interimEl.textContent === '') {
+        const warn = document.createElement('div');
+        warn.className = 'interim';
+        warn.style.color = 'var(--rex)';
+        warn.textContent = 'No transcript after 10s. Check: did you tick "Share tab audio"? Is DEEPGRAM_API_KEY valid? See server logs.';
+        transcriptList.appendChild(warn);
+      }
+    }, 10000);
+  }
+  let transcriptWatchdog = null;
+
+  function downsampleBuffer(buffer, inputRate, outputRate) {
+    if (outputRate === inputRate) return buffer;
+    const ratio = inputRate / outputRate;
+    const newLength = Math.round(buffer.length / ratio);
+    const out = new Float32Array(newLength);
+    let offsetResult = 0;
+    let offsetBuffer = 0;
+    while (offsetResult < newLength) {
+      const nextOffset = Math.round((offsetResult + 1) * ratio);
+      let sum = 0, count = 0;
+      for (let i = offsetBuffer; i < nextOffset && i < buffer.length; i++) {
+        sum += buffer[i];
+        count++;
+      }
+      out[offsetResult] = count ? sum / count : 0;
+      offsetResult++;
+      offsetBuffer = nextOffset;
+    }
+    return out;
+  }
+
+  function floatTo16BitPCM(input) {
+    const out = new Int16Array(input.length);
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i]));
+      out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+    }
+    return out;
+  }
+
+  function stopCapture() {
+    if (transcriptWatchdog) { clearTimeout(transcriptWatchdog); transcriptWatchdog = null; }
+    try { pcmProcessor && pcmProcessor.disconnect(); } catch {}
+    try { pcmMuteGain && pcmMuteGain.disconnect(); } catch {}
+    try { pcmSource && pcmSource.disconnect(); } catch {}
+    pcmProcessor = null; pcmMuteGain = null; pcmSource = null;
+    if (audioStream) audioStream.getTracks().forEach((t) => t.stop());
+    if (displayStream) displayStream.getTracks().forEach((t) => t.stop());
+    audioStream = null;
+    displayStream = null;
+    // Restore placeholder
+    videoPane.innerHTML = '';
+    videoPane.appendChild(videoPlaceholder);
+    if (waveformRAF) cancelAnimationFrame(waveformRAF);
+    waveformRAF = null;
+    if (audioCtx) { try { audioCtx.close(); } catch {} audioCtx = null; }
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'stop' }));
+    captureBtn.disabled = false;
+    stopBtn.disabled = true;
+    setStatus('connected', 'stopped');
+  }
+
+  // ---- Waveform visualizer ----
+
+  function runWaveformLoop() {
+    if (!analyser) return;
+    const buf = new Uint8Array(analyser.fftSize);
+    const ctx = waveformCanvas.getContext('2d');
+    const draw = () => {
+      if (!analyser) return;
+      analyser.getByteTimeDomainData(buf);
+      const w = waveformCanvas.width, h = waveformCanvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = '#5dd7a5';
+      ctx.beginPath();
+      const slice = w / buf.length;
+      for (let i = 0; i < buf.length; i++) {
+        const v = buf[i] / 128.0;
+        const y = (v * h) / 2;
+        const x = i * slice;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      waveformRAF = requestAnimationFrame(draw);
+    };
+    draw();
+  }
+
+  // ---- Event wiring ----
+
+  loadBtn.addEventListener('click', () => {
+    const url = urlInput.value.trim();
+    if (!url) return;
+    loadVideo(url);
+  });
+  urlInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') loadBtn.click();
+  });
+
+  captureBtn.addEventListener('click', startCapture);
+  stopBtn.addEventListener('click', stopCapture);
+
+  // ---- Overlay show/hide ----
+  const overlay = $('commentaryOverlay');
+  const showOverlayBtn = $('showOverlayBtn');
+  const hideOverlayBtn = $('hideOverlayBtn');
+  function setOverlayHidden(hidden) {
+    overlay.classList.toggle('hidden', hidden);
+    showOverlayBtn.classList.toggle('visible', hidden);
+  }
+  hideOverlayBtn.addEventListener('click', () => setOverlayHidden(true));
+  showOverlayBtn.addEventListener('click', () => setOverlayHidden(false));
+
+  // ---- Settings modal ----
+
+  const settingsBtn = $('settingsBtn');
+  const settingsModal = $('settingsModal');
+  const settingsCloseX = $('settingsCloseX');
+  const settingsCloseBtn = $('settingsCloseBtn');
+  const settingsSaveBtn = $('settingsSaveBtn');
+  const settingsResetBtn = $('settingsResetBtn');
+  const settingsStatus = $('settingsStatus');
+
+  const F = {
+    model:       $('setModel'),
+    minWords:    $('setMinWords'),
+    softWords:   $('setSoftWords'),
+    softTimeoutMs: $('setSoftTimeoutMs'),
+    recentContextWords: $('setRecentContextWords'),
+    summaryEvery: $('setSummaryEvery'),
+    summarizer:  $('setSummarizer'),
+    garyName:    $('setGaryName'),
+    garyRole:    $('setGaryRole'),
+    garyPrompt:  $('setGaryPrompt'),
+    rexName:     $('setRexName'),
+    rexRole:     $('setRexRole'),
+    rexPrompt:   $('setRexPrompt'),
+  };
+
+  function fillForm(s) {
+    F.model.value = s.model || '';
+    F.minWords.value = s.triggers.minWords;
+    F.softWords.value = s.triggers.softWords;
+    F.softTimeoutMs.value = s.triggers.softTimeoutMs;
+    F.recentContextWords.value = s.triggers.recentContextWords;
+    F.summaryEvery.value = s.triggers.summaryEveryNCycles;
+    F.summarizer.value = s.summarizerSystemPrompt || '';
+    F.garyName.value = s.personas.gary.name || '';
+    F.garyRole.value = s.personas.gary.role || '';
+    F.garyPrompt.value = s.personas.gary.systemPrompt || '';
+    F.rexName.value = s.personas.rex.name || '';
+    F.rexRole.value = s.personas.rex.role || '';
+    F.rexPrompt.value = s.personas.rex.systemPrompt || '';
+  }
+
+  function readForm() {
+    return {
+      model: F.model.value.trim(),
+      triggers: {
+        minWords: Number(F.minWords.value),
+        softWords: Number(F.softWords.value),
+        softTimeoutMs: Number(F.softTimeoutMs.value),
+        recentContextWords: Number(F.recentContextWords.value),
+        summaryEveryNCycles: Number(F.summaryEvery.value),
+      },
+      personas: {
+        gary: {
+          name: F.garyName.value.trim(),
+          role: F.garyRole.value.trim(),
+          systemPrompt: F.garyPrompt.value,
+        },
+        rex: {
+          name: F.rexName.value.trim(),
+          role: F.rexRole.value.trim(),
+          systemPrompt: F.rexPrompt.value,
+        },
+      },
+      summarizerSystemPrompt: F.summarizer.value,
+    };
+  }
+
+  function setSettingsStatus(text, kind) {
+    settingsStatus.textContent = text || '';
+    settingsStatus.className = 'modal-status' + (kind ? ' ' + kind : '');
+  }
+
+  async function openSettings() {
+    setSettingsStatus('Loading…');
+    try {
+      const r = await fetch('/api/settings');
+      const j = await r.json();
+      fillForm(j.settings);
+      setSettingsStatus('');
+      settingsModal.classList.add('open');
+    } catch (e) {
+      setSettingsStatus('Failed to load settings: ' + e.message, 'err');
+      settingsModal.classList.add('open');
+    }
+  }
+  function closeSettings() {
+    settingsModal.classList.remove('open');
+    setSettingsStatus('');
+  }
+  async function saveSettings() {
+    setSettingsStatus('Saving…');
+    try {
+      const body = readForm();
+      const r = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      fillForm(j.settings);
+      setSettingsStatus('Saved. Changes apply on the next commentary cycle.', 'ok');
+    } catch (e) {
+      setSettingsStatus('Save failed: ' + e.message, 'err');
+    }
+  }
+  async function resetSettings() {
+    if (!confirm('Reset all settings to defaults? This deletes settings.json on the server.')) return;
+    setSettingsStatus('Resetting…');
+    try {
+      const r = await fetch('/api/settings/reset', { method: 'POST' });
+      const j = await r.json();
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      fillForm(j.settings);
+      setSettingsStatus('Restored defaults.', 'ok');
+    } catch (e) {
+      setSettingsStatus('Reset failed: ' + e.message, 'err');
+    }
+  }
+
+  settingsBtn.addEventListener('click', openSettings);
+  settingsCloseX.addEventListener('click', closeSettings);
+  settingsCloseBtn.addEventListener('click', closeSettings);
+  settingsSaveBtn.addEventListener('click', saveSettings);
+  settingsResetBtn.addEventListener('click', resetSettings);
+  settingsModal.addEventListener('click', (e) => {
+    if (e.target === settingsModal) closeSettings();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && settingsModal.classList.contains('open')) closeSettings();
+  });
+
+  // Initial WS connect (so the status indicator reflects reality)
+  ensureWS().catch(() => {});
+})();
+</script>
+</body>
+</html>
